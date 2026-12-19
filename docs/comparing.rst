@@ -44,8 +44,8 @@ To fail a CI job when a saved run regresses, pass the baseline first and the can
 
 This exits with status 1 if any matching test's mean increases by more than 5% or its minimum
 increases by more than 0.001 seconds. Each argument must select one distinct run. Tests are matched
-by full name (including parameters) after applying ``-k``. If no tests match across runs, the command
-exits with status 2.
+by full name (including parameters) after applying ``-k``. The command exits with status 2 if no tests match
+across runs or if a matching full name occurs more than once in either run.
 
 Comparing between source files
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^

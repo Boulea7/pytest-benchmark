@@ -135,7 +135,8 @@ def make_parser():
         metavar='EXPR',
         action='append',
         type=parse_compare_fail,
-        help='Fail if the second run regresses against the first (e.g. mean:5%% or min:0.001 seconds). Can be repeated.',
+        help='Fail if the second run regresses against the first (e.g. mean:5%% or min:0.001 seconds). Can be repeated.'
+        ' Each matching full name must be unique per run.',
     )
 
     return parser
@@ -166,6 +167,7 @@ def compare_runs(parser, storage, selectors, checks, matches):
 
     # Loading both selectors together would sort files by name, losing the requested order.
     runs = {}
+    duplicates = set()
     benchmarks = []
     for selector in selectors:
         if isinstance(storage, FileStorage):
@@ -190,6 +192,8 @@ def compare_runs(parser, storage, selectors, checks, matches):
                 continue
             row = bench.copy()
             stats = row.pop('stats')
+            if row['fullname'] in runs[path]:
+                duplicates.add(row['fullname'])
             runs[path][row['fullname']] = stats
             benchmarks.append({**row, **stats, 'path': str(path), 'source': selector})
 
@@ -199,6 +203,8 @@ def compare_runs(parser, storage, selectors, checks, matches):
         parser.error('--fail requires at least one common benchmark')
     failures = []
     for name in sorted(common):
+        if name in duplicates:
+            parser.error(f'--fail requires a unique result per run for {name!r}')
         for check in checks:
             failure = check.fails(candidate[name], baseline[name], saved=True)
             if failure:

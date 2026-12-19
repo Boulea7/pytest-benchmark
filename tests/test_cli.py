@@ -136,6 +136,7 @@ def test_help_compare(testdir, args):
             "                        and not bar').",
             '  --fail EXPR           Fail if the second run regresses against the first',
             '                        (e.g. mean:5% or min:0.001 seconds). Can be repeated.',
+            '                        Each matching full name must be unique per run.',
             '',
             'examples:',
             '',
@@ -538,3 +539,28 @@ def test_compare_fail_same_file(testdir):
     Path(filename.name).write_bytes(filename.read_bytes())
     result = testdir.run('py.test-benchmark', '--storage', 'runs', 'compare', '0001', filename.name, '--fail=mean:1%')
     assert result.ret == 0
+
+
+@pytest.mark.parametrize('duplicate', ['baseline.json', 'candidate.json'])
+def test_compare_fail_duplicate_fullname(testdir, duplicate):
+    run = json.loads(next(STORAGE.glob('0001_*.json')).read_text(encoding='utf8'))
+    bench = run['benchmarks'][0]
+    control = {**bench, 'fullname': 'other.py::test_control', 'name': 'test_control'}
+    run['benchmarks'] = [bench, control]
+    for filename in ('baseline.json', 'candidate.json'):
+        Path(filename).write_text(json.dumps(run), encoding='utf8')
+
+    # Repeated collection can put a slower result before a passing one for the same node ID.
+    run['benchmarks'].insert(0, {**bench, 'stats': {**bench['stats'], 'mean': 2 * bench['stats']['mean']}})
+    Path(duplicate).write_text(json.dumps(run), encoding='utf8')
+    args = ['py.test-benchmark', 'compare', 'baseline.json', 'candidate.json', '--fail=mean:5%']
+    result = testdir.run(*args)
+    assert result.ret == 2
+    assert bench['fullname'] in result.stderr.str()
+    assert testdir.run(*args, '-k', 'control').ret == 0
+
+    # The duplicate does not matter if only the control matches across runs.
+    run['benchmarks'] = [control]
+    other = 'candidate.json' if duplicate == 'baseline.json' else 'baseline.json'
+    Path(other).write_text(json.dumps(run), encoding='utf8')
+    assert testdir.run(*args).ret == 0
