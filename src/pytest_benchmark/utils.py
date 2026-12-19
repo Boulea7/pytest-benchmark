@@ -13,8 +13,11 @@ import subprocess
 import sys
 from datetime import datetime
 from datetime import timezone
+from decimal import Context
 from decimal import Decimal
+from decimal import localcontext
 from functools import partial
+from math import isfinite
 from os.path import split
 from pathlib import Path
 from subprocess import CalledProcessError
@@ -225,10 +228,22 @@ class RegressionCheck:
         self.field = field
         self.threshold = threshold
 
-    def fails(self, current, compared):
-        val = self.compute(current, compared)
-        if val > self.threshold:
-            return f'Field {self.field!r} has failed {self.__class__.__name__}: {val:.9f} > {self.threshold:.9f}'
+    def fails(self, current, compared, *, saved=False):
+        threshold = self.threshold
+        if saved and compared[self.field] and isfinite(current[self.field]) and isfinite(compared[self.field]):
+            # Compare saved decimal timings without introducing a binary rounding error at the limit.
+            with localcontext(Context()):
+                current = {self.field: Decimal(str(current[self.field]))}
+                compared = {self.field: Decimal(str(compared[self.field]))}
+                threshold = Decimal(str(threshold))
+                val = self.compute(current, compared)
+        else:
+            val = self.compute(current, compared)
+        if val > threshold:
+            actual, limit = f'{val:.9f}', f'{threshold:.9f}'
+            if saved and actual == limit:
+                actual, limit = str(val), str(threshold)
+            return f'Field {self.field!r} has failed {self.__class__.__name__}: {actual} > {limit}'
 
 
 class PercentageRegressionCheck(RegressionCheck):

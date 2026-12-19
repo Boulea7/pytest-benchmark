@@ -200,7 +200,7 @@ def compare_runs(parser, storage, selectors, checks, matches):
     failures = []
     for name in sorted(common):
         for check in checks:
-            failure = check.fails(candidate[name], baseline[name])
+            failure = check.fails(candidate[name], baseline[name], saved=True)
             if failure:
                 failures.append(f'\t{name} - {failure}')
     return benchmarks, failures

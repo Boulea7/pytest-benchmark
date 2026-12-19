@@ -1,4 +1,5 @@
 import json
+import math
 import sys
 from collections import namedtuple
 from pathlib import Path
@@ -468,6 +469,22 @@ def test_compare_filter(testdir):
     # No filter shows all
     result = testdir.run('py.test-benchmark', 'compare', '--columns', 'min,max')
     result.stdout.fnmatch_lines(['*benchmark: 3 tests*'])
+
+
+@pytest.mark.parametrize('limit', ['10%', '0.0002'])
+@pytest.mark.parametrize(('mean', 'status'), [(math.nextafter(0.0022, 0), 0), (0.0022, 0), (math.nextafter(0.0022, math.inf), 1)])
+def test_compare_fail_boundary(testdir, limit, mean, status):
+    run = json.loads(next(STORAGE.glob('0001_*.json')).read_text(encoding='utf8'))
+    run['benchmarks'] = run['benchmarks'][:1]
+    for filename, timing in [('base.json', 0.002), ('new.json', mean)]:
+        run['benchmarks'][0]['stats']['mean'] = timing
+        Path(filename).write_text(json.dumps(run), encoding='utf8')
+
+    result = testdir.run('py.test-benchmark', 'compare', 'base.json', 'new.json', f'--fail=mean:{limit}')
+    assert result.ret == status
+    if status:
+        actual, threshold = result.stderr.str().rsplit(': ', 1)[1].split(' > ')
+        assert float(actual) > float(threshold)
 
 
 def test_compare_fail(testdir):
